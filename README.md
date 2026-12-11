@@ -26,9 +26,27 @@ gh auth status                # active account is unchanged
 
 `ghas --which` prints the account it would use. `GHAS_REMOTE=upstream` reads a different remote.
 
-It sets `GH_TOKEN` from `gh auth token -u <account>` and points git's github.com credential helper at `gh` for that one command. Nothing is written to your git or gh config.
+It sets `GH_TOKEN` from `gh auth token -h <host> -u <account>` and points git's credential helper for that host at `gh` for that one command. Nothing is written to your git or gh config.
+
+## Other GitHub hosts
+
+GitHub Enterprise and other `gh` hosts work too: the host is read from the remote and used for `gh auth token -h` and the credential helper. It understands `https://HOST/owner/repo`, `https://user@HOST/owner/repo`, `git@HOST:owner/repo` and `ssh://git@HOST[:port]/owner/repo`.
+
+In the map file, prefix a key with the host to scope it to that host: `ghe.example.com/acme-corp my-work-account` applies only there, while a bare `acme-corp my-work-account` applies on every host. The host-qualified line wins over a bare one for the same owner.
+
+## Shell integration
+
+`eval "$(ghas shell-init)"` in your shell rc wraps `git` and `gh` so they route through ghas automatically — `git push`, `git pull`, `git fetch` and `git ls-remote` go through ghas, every other git subcommand calls git directly with no overhead, and all `gh` calls go through ghas. Works in bash and zsh (`ghas shell-init zsh`); use `command git` / `command gh` to bypass.
 
 ## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/wattswags01-tp/ghas/main/install.sh | sh
+```
+
+Installs `ghas` to `~/.local/bin` (set `GHAS_BIN_DIR` to change the directory). Make sure that directory is on your `PATH`.
+
+Manual install:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/wattswags01-tp/ghas/main/ghas -o ~/.local/bin/ghas
