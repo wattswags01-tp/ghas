@@ -59,7 +59,7 @@ usage() { sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; }
 
 doctor() {
   local json=0 arg have_git=0 have_gh=0 fails=0 jout="" tout=""
-  local owner="" account="" lineno=0 merr="" mfix="" mline="" m1="" m2="" m3=""
+  local remote="" host="" owner="" account="" lineno=0 merr="" mfix="" mline="" m1="" m2="" m3="" mhost=""
   local nf="" vline="" ver="" vmaj="" vrest="" vmin=""
   for arg in "$@"; do
     case "$arg" in
@@ -69,13 +69,35 @@ doctor() {
   done
   if command -v git >/dev/null 2>&1; then have_git=1; fi
   if command -v gh >/dev/null 2>&1; then have_gh=1; fi
-  jesc() { local s=${1:-}; s=${s//\\/\\\\}; s=${s//\"/\\\"}; printf '%s' "$s"; }
+  jesc() {  # JSON-escape a string: quotes, backslashes and all bytes below 0x20
+    local s=${1:-} out="" i c o hx
+    for (( i=0; i<${#s}; i++ )); do
+      c=${s:i:1}
+      case "$c" in
+        \\) out+="\\\\"; continue ;;
+        \") out+="\\\""; continue ;;
+      esac
+      printf -v o '%d' "'$c"
+      case $o in
+        9) out+="\\t" ;;
+        10) out+="\\n" ;;
+        13) out+="\\r" ;;
+        *)
+          if (( o < 32 )); then printf -v hx '%04x' "$o"; out+="\\u$hx"; else out+="$c"; fi ;;
+      esac
+    done
+    printf '%s' "$out"
+  }
   report() {  # name ok detail fix -> one text line + one JSON entry
     local jok=false e1 e2 e3
     [[ "$2" == ok ]] && jok=true
     e1=$(jesc "$1"); e2=$(jesc "$3"); e3=$(jesc "$4")
     jout+="${jout:+, } {\"check\":\"$e1\",\"ok\":$jok,\"detail\":\"$e2\",\"fix\":\"$e3\"}"
-    if [[ "$2" == ok ]]; then tout+="ok   ${1}"$'\n'; else tout+="FAIL ${1}: ${3} -> fix: ${4}"$'\n'; fails=$((fails+1)); fi
+    if [[ "$2" == ok ]]; then
+      if [[ -n "$3" ]]; then tout+="ok   ${1}: ${3}"$'\n'; else tout+="ok   ${1}"$'\n'; fi
+    else
+      tout+="FAIL ${1}: ${3} -> fix: ${4}"$'\n'; fails=$((fails+1))
+    fi
   }
 
   if (( have_git )); then report git ok "" ""; else report git fail "git not on PATH" "install git"; fi
@@ -104,6 +126,9 @@ doctor() {
     report "gh auth" fail "no GitHub account logged in" "gh auth login"
   fi
 
+  if (( have_git )); then remote=$(owner_from_remote 2>/dev/null || true); fi
+  if [[ -n "$remote" ]]; then host=${remote%% *}; owner=${remote#* }; fi
+
   if [[ ! -f "$map_file" ]]; then
     report "map file" ok "no map file" ""
   else
@@ -112,14 +137,16 @@ doctor() {
       lineno=$((lineno+1))
       read -r m1 m2 m3 <<< "$mline"
       [[ -z "$m1" || "$m1" == \#* ]] && continue
+      mhost=${host:-github.com}
+      [[ "$m1" == */* ]] && mhost=${m1%%/*}
       if [[ -n "$m3" || -z "$m2" ]]; then
         nf=$(wc -w <<< "$mline" | tr -d '[:space:]')
-        merr="line $lineno: $nf fields, want exactly 2 ('<owner> <account>')"
+        merr="line $lineno: $nf fields, want exactly 2 ('<owner> <account>' or '<host>/<owner> <account>')"
         mfix="edit $map_file line $lineno"
         break
-      elif (( have_gh )) && ! gh auth token -h github.com -u "$m2" >/dev/null 2>&1; then
-        merr="line $lineno: no gh token for account '$m2'"
-        mfix="gh auth login"
+      elif (( have_gh )) && ! gh auth token -h "$mhost" -u "$m2" >/dev/null 2>&1; then
+        merr="line $lineno: no gh token for account '$m2' on $mhost"
+        mfix="gh auth login -h $mhost"
         break
       fi
     done < "$map_file"
@@ -128,12 +155,16 @@ doctor() {
 
   if ! (( have_git )); then
     report account ok "git not on PATH; cannot check remote" ""
-  elif ! owner=$(owner_from_remote); then
-    report account ok "no GitHub remote; commands run as-is" ""
-  elif account=$(pick_account "$owner") && [[ -n "$account" ]]; then
-    report "account ($account)" ok "" ""
+  elif [[ -z "$remote" ]]; then
+    report account ok "no remote; commands run as-is" ""
+  elif ! (( have_gh )); then
+    report account ok "gh not on PATH; cannot check remote" ""
+  elif ! account=$(pick_account "$host" "$owner"); then
+    report account ok "no gh account for this host; commands run as-is" ""
+  elif ! gh auth token -h "$host" -u "$account" >/dev/null 2>&1; then
+    report account ok "no gh token for $account on $host; commands run as-is" ""
   else
-    report account fail "no account for '$owner'" "add '$owner <account>' to $map_file"
+    report "account ($account)" ok "" ""
   fi
 
   if (( json )); then printf '[%s]\n' "$jout"; else printf '%s' "$tout"; fi

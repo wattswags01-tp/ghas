@@ -6,6 +6,12 @@ mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 # fake gh: accounts alice and bob are logged in (any host); carol only on ghe.example.com
+# gitlab.com: no gh account is logged in for that host at all
+if [[ "$1 $2" == "auth token" ]]; then
+  h="" prev=""
+  for a in "$@"; do [[ "$prev" == -h ]] && h=$a; prev=$a; done
+  if [[ "$h" == gitlab.com ]]; then exit 1; fi
+fi
 if [[ "$1 $2" == "auth token" ]]; then
   h="" u="" prev=""
   for a in "$@"; do

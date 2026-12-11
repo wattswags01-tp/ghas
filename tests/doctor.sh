@@ -42,3 +42,24 @@ check "json healthy: 0 fails of 6" "$(jsoncount "$out")" "0 6"
 rc=0; out=$(cd "$tmp/r" && FAKE_GH_VERSION=2.39.0 "$here/ghas" doctor --json) || rc=$?
 check "json old gh exit 1" "$rc" 1
 check "json old gh: 1 fail of 6" "$(jsoncount "$out")" "1 6"
+
+# jesc: a map path containing a tab and a double quote must still give valid JSON
+mdir=$tmp/$'we"ird\tdir'
+mkdir -p "$mdir"
+printf 'broken\n' > "$mdir/map"
+rc=0; out=$(cd "$tmp/r" && GHAS_MAP="$mdir/map" "$here/ghas" doctor --json) || rc=$?
+check "json weird path exit 1" "$rc" 1
+check "json weird path: 1 fail of 6" "$(jsoncount "$out")" "1 6"
+
+# gitlab.com: gh has no account for that host, so ghas runs commands as-is and doctor stays ok
+repo https://gitlab.com/alice/thing.git
+rm -f "$tmp/map"
+rc=0; out=$(cd "$tmp/r" && "$here/ghas" doctor) || rc=$?
+check "gitlab no-token exit 0" "$rc" 0
+check "gitlab: no FAIL" "$(printf '%s\n' "$out" | grep -c FAIL || true)" 0
+check "gitlab: account runs as-is" "$(printf '%s\n' "$out" | grep '^ok   account' | grep -c 'no gh account for this host; commands run as-is' || true)" 1
+check "gitlab --which fails" "$(cd "$tmp/r" && "$here/ghas" --which 2>/dev/null || echo none)" none
+check "gitlab cmd runs as-is" "$(cd "$tmp/r" && "$here/ghas" echo ran 2>/dev/null)" ran
+rc=0; out=$(cd "$tmp/r" && "$here/ghas" doctor --json) || rc=$?
+check "gitlab json exit 0" "$rc" 0
+check "gitlab json: 0 fails of 6" "$(jsoncount "$out")" "0 6"
