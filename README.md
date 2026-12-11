@@ -1,5 +1,7 @@
 # ghas
 
+[![CI](https://github.com/wattswags01-tp/ghas/actions/workflows/ci.yml/badge.svg)](https://github.com/wattswags01-tp/ghas/actions/workflows/ci.yml)
+
 Run a command as the GitHub account that owns the repo you're in, without switching `gh`'s active account.
 
 If you're signed in to more than one account with `gh auth login`, only one is active at a time. Switch it to push to a side project and every other terminal (and every script or agent) now pushes as that account too. `ghas` picks the right account per command instead:
