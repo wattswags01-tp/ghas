@@ -11,6 +11,13 @@ if [[ "$1 $2" == "auth token" ]]; then
   case "$last" in alice) echo tok-alice;; bob) echo tok-bob;; *) exit 1;; esac
   exit 0
 fi
+if [[ "$1 $2" == "auth status" ]]; then
+  exit "${FAKE_GH_STATUS:-0}"
+fi
+if [[ "$1" == "--version" ]]; then
+  echo "gh version ${FAKE_GH_VERSION:-2.60.0} (2025-01-01)"
+  exit 0
+fi
 exit 1
 EOF
 chmod +x "$tmp/bin/gh"

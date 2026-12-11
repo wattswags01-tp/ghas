@@ -26,6 +26,10 @@ gh auth status                # active account is unchanged
 
 It sets `GH_TOKEN` from `gh auth token -u <account>` and points git's github.com credential helper at `gh` for that one command. Nothing is written to your git or gh config.
 
+## Doctor
+
+`ghas doctor` checks the setup: git and gh on PATH, gh 2.40+, at least one logged-in account, every map file line well-formed with a token, and which account ghas would pick in the current repo. Each check prints `ok` or `FAIL <check>: <detail> -> fix: <cmd>`; the exit code is 1 when any check fails. `ghas doctor --json` prints the same checks as a JSON array for scripts. It makes no network calls and never changes anything.
+
 ## Install
 
 ```sh
