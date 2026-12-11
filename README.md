@@ -38,6 +38,10 @@ In the map file, prefix a key with the host to scope it to that host: `ghe.examp
 
 `eval "$(ghas shell-init)"` in your shell rc wraps `git` and `gh` so they route through ghas automatically — `git push`, `git pull`, `git fetch` and `git ls-remote` go through ghas, every other git subcommand calls git directly with no overhead, and all `gh` calls go through ghas. Works in bash and zsh (`ghas shell-init zsh`); use `command git` / `command gh` to bypass.
 
+## Doctor
+
+`ghas doctor` checks the setup: git and gh on PATH, gh 2.40+, at least one logged-in account, every map file line well-formed with a token, and which account ghas would pick in the current repo. Each check prints `ok` or `FAIL <check>: <detail> -> fix: <cmd>`; the exit code is 1 when any check fails. `ghas doctor --json` prints the same checks as a JSON array for scripts. It makes no network calls and never changes anything.
+
 ## Install
 
 ```sh

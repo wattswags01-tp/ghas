@@ -7,6 +7,12 @@ mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 # fake gh: accounts alice and bob are logged in (any host); carol only on ghe.example.com
+# gitlab.com: no gh account is logged in for that host at all
+if [[ "$1 $2" == "auth token" ]]; then
+  h="" prev=""
+  for a in "$@"; do [[ "$prev" == -h ]] && h=$a; prev=$a; done
+  if [[ "$h" == gitlab.com ]]; then exit 1; fi
+fi
 if [[ "$1 $2" == "auth token" ]]; then
   h="" u="" prev=""
   for a in "$@"; do
@@ -22,6 +28,13 @@ if [[ "$1 $2" == "auth token" ]]; then
   exit 0
 fi
 if [[ "$1" == "env-token" ]]; then echo "${GH_TOKEN:-}"; exit 0; fi
+if [[ "$1 $2" == "auth status" ]]; then
+  exit "${FAKE_GH_STATUS:-0}"
+fi
+if [[ "$1" == "--version" ]]; then
+  echo "gh version ${FAKE_GH_VERSION:-2.60.0} (2025-01-01)"
+  exit 0
+fi
 exit 1
 EOF
 chmod +x "$tmp/bin/gh"

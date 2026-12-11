@@ -2,6 +2,7 @@
 # ghas: run a command as the GitHub account that owns this repo, without changing gh's active account.
 # Usage: ghas <command...>      e.g. ghas git push, ghas gh pr create
 #        ghas --which           print the account ghas would use
+#        ghas doctor [--json]   check the setup
 set -euo pipefail
 
 VERSION=0.2.0
@@ -54,7 +55,121 @@ pick_account() {
   return 1
 }
 
-usage() { sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; }
+
+doctor() {
+  local json=0 arg have_git=0 have_gh=0 fails=0 jout="" tout=""
+  local remote="" host="" owner="" account="" lineno=0 merr="" mfix="" mline="" m1="" m2="" m3="" mhost=""
+  local nf="" vline="" ver="" vmaj="" vrest="" vmin=""
+  for arg in "$@"; do
+    case "$arg" in
+      --json) json=1 ;;
+      *) echo "ghas doctor: unknown option '$arg'" >&2; exit 2 ;;
+    esac
+  done
+  if command -v git >/dev/null 2>&1; then have_git=1; fi
+  if command -v gh >/dev/null 2>&1; then have_gh=1; fi
+  jesc() {  # JSON-escape a string: quotes, backslashes and all bytes below 0x20
+    local s=${1:-} out="" i c o hx
+    for (( i=0; i<${#s}; i++ )); do
+      c=${s:i:1}
+      case "$c" in
+        \\) out+="\\\\"; continue ;;
+        \") out+="\\\""; continue ;;
+      esac
+      printf -v o '%d' "'$c"
+      case $o in
+        9) out+="\\t" ;;
+        10) out+="\\n" ;;
+        13) out+="\\r" ;;
+        *)
+          if (( o < 32 )); then printf -v hx '%04x' "$o"; out+="\\u$hx"; else out+="$c"; fi ;;
+      esac
+    done
+    printf '%s' "$out"
+  }
+  report() {  # name ok detail fix -> one text line + one JSON entry
+    local jok=false e1 e2 e3
+    [[ "$2" == ok ]] && jok=true
+    e1=$(jesc "$1"); e2=$(jesc "$3"); e3=$(jesc "$4")
+    jout+="${jout:+, } {\"check\":\"$e1\",\"ok\":$jok,\"detail\":\"$e2\",\"fix\":\"$e3\"}"
+    if [[ "$2" == ok ]]; then
+      if [[ -n "$3" ]]; then tout+="ok   ${1}: ${3}"$'\n'; else tout+="ok   ${1}"$'\n'; fi
+    else
+      tout+="FAIL ${1}: ${3} -> fix: ${4}"$'\n'; fails=$((fails+1))
+    fi
+  }
+
+  if (( have_git )); then report git ok "" ""; else report git fail "git not on PATH" "install git"; fi
+  if (( have_gh )); then report gh ok "" ""; else report gh fail "gh not on PATH" "install gh: https://cli.github.com"; fi
+
+  if ! (( have_gh )); then
+    report "gh version" fail "gh not on PATH" "install gh: https://cli.github.com"
+  else
+    vline=$(gh --version 2>/dev/null | head -n 1 || true)
+    ver=$(printf '%s\n' "$vline" | sed -n 's/^gh version \([^ ]*\).*/\1/p')
+    vmaj=${ver%%.*}; vrest=${ver#*.}; vmin=${vrest%%.*}
+    if [[ "$vmaj" =~ ^[0-9]+$ && "$vmin" =~ ^[0-9]+$ ]] && (( vmaj > 2 || (vmaj == 2 && vmin >= 40) )); then
+      report "gh version" ok "$ver" ""
+    elif [[ -z "$ver" ]]; then
+      report "gh version" fail "cannot parse 'gh --version' output" "reinstall gh: https://cli.github.com"
+    else
+      report "gh version" fail "gh $ver is older than 2.40.0" "brew upgrade gh (or https://cli.github.com)"
+    fi
+  fi
+
+  if ! (( have_gh )); then
+    report "gh auth" fail "gh not on PATH" "install gh: https://cli.github.com"
+  elif gh auth status >/dev/null 2>&1; then
+    report "gh auth" ok "" ""
+  else
+    report "gh auth" fail "no GitHub account logged in" "gh auth login"
+  fi
+
+  if (( have_git )); then remote=$(owner_from_remote 2>/dev/null || true); fi
+  if [[ -n "$remote" ]]; then host=${remote%% *}; owner=${remote#* }; fi
+
+  if [[ ! -f "$map_file" ]]; then
+    report "map file" ok "no map file" ""
+  else
+    lineno=0; merr=""; mfix=""
+    while IFS= read -r mline || [[ -n "$mline" ]]; do
+      lineno=$((lineno+1))
+      read -r m1 m2 m3 <<< "$mline"
+      [[ -z "$m1" || "$m1" == \#* ]] && continue
+      mhost=${host:-github.com}
+      [[ "$m1" == */* ]] && mhost=${m1%%/*}
+      if [[ -n "$m3" || -z "$m2" ]]; then
+        nf=$(wc -w <<< "$mline" | tr -d '[:space:]')
+        merr="line $lineno: $nf fields, want exactly 2 ('<owner> <account>' or '<host>/<owner> <account>')"
+        mfix="edit $map_file line $lineno"
+        break
+      elif (( have_gh )) && ! gh auth token -h "$mhost" -u "$m2" >/dev/null 2>&1; then
+        merr="line $lineno: no gh token for account '$m2' on $mhost"
+        mfix="gh auth login -h $mhost"
+        break
+      fi
+    done < "$map_file"
+    if [[ -n "$merr" ]]; then report "map file" fail "$merr" "$mfix"; else report "map file" ok "" ""; fi
+  fi
+
+  if ! (( have_git )); then
+    report account ok "git not on PATH; cannot check remote" ""
+  elif [[ -z "$remote" ]]; then
+    report account ok "no remote; commands run as-is" ""
+  elif ! (( have_gh )); then
+    report account ok "gh not on PATH; cannot check remote" ""
+  elif ! account=$(pick_account "$host" "$owner"); then
+    report account ok "no gh account for this host; commands run as-is" ""
+  elif ! gh auth token -h "$host" -u "$account" >/dev/null 2>&1; then
+    report account ok "no gh token for $account on $host; commands run as-is" ""
+  else
+    report "account ($account)" ok "" ""
+  fi
+
+  if (( json )); then printf '[%s]\n' "$jout"; else printf '%s' "$tout"; fi
+  exit $(( fails > 0 ))
+}
 
 shell_init() {
   local shell=${1:-${SHELL:-bash}} self=$0 selfq
@@ -101,6 +216,7 @@ case "${1:-}" in
   -h|--help) usage; exit 0 ;;
   --version) echo "ghas $VERSION"; exit 0 ;;
   shell-init) shift; shell_init "$@" ;;
+  doctor) shift; doctor "$@" ;;
 esac
 
 remote=$(owner_from_remote) || { echo "ghas: no GitHub remote here; running as-is" >&2; [[ "$1" == --which ]] && exit 1; exec "$@"; }
