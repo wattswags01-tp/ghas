@@ -31,9 +31,13 @@ pick_account() {
   return 1
 }
 
-if [[ $# -eq 0 ]]; then
-  sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; exit 2
-fi
+usage() { sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; }
+
+# Subcommands: one case line each, calling a function defined above. Anything else is a command to run.
+case "${1:-}" in
+  "") usage; exit 2 ;;
+  -h|--help) usage; exit 0 ;;
+esac
 
 owner=$(owner_from_remote) || { echo "ghas: no GitHub remote here; running as-is" >&2; [[ "$1" == --which ]] && exit 1; exec "$@"; }
 if ! account=$(pick_account "$owner"); then
