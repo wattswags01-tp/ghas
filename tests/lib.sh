@@ -5,7 +5,16 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
-# fake gh: accounts alice and bob are logged in
+# fake gh: accounts alice and bob are logged in (any host); carol only on ghe.example.com
+if [[ "$1 $2" == "auth token" ]]; then
+  h="" u="" prev=""
+  for a in "$@"; do
+    [[ "$prev" == -h ]] && h=$a
+    [[ "$prev" == -u ]] && u=$a
+    prev=$a
+  done
+  if [[ "$h" == ghe.example.com && "$u" == carol ]]; then echo tok-carol-ghe; exit 0; fi
+fi
 if [[ "$1 $2" == "auth token" ]]; then
   for a in "$@"; do last=$a; done
   case "$last" in alice) echo tok-alice;; bob) echo tok-bob;; *) exit 1;; esac
