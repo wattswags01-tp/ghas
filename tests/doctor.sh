@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2154 # $here, $tmp and helpers come from tests/lib.sh
 # ghas doctor: setup checks in text and --json modes.
 repo https://github.com/alice/thing.git
 
