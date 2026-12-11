@@ -33,6 +33,14 @@ It sets `GH_TOKEN` from `gh auth token -u <account>` and points git's github.com
 ## Install
 
 ```sh
+curl -fsSL https://raw.githubusercontent.com/wattswags01-tp/ghas/main/install.sh | sh
+```
+
+Installs `ghas` to `~/.local/bin` (set `GHAS_BIN_DIR` to change the directory). Make sure that directory is on your `PATH`.
+
+Manual install:
+
+```sh
 curl -fsSL https://raw.githubusercontent.com/wattswags01-tp/ghas/main/ghas -o ~/.local/bin/ghas
 chmod +x ~/.local/bin/ghas
 ```

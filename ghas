@@ -4,6 +4,7 @@
 #        ghas --which           print the account ghas would use
 set -euo pipefail
 
+VERSION=0.2.0
 map_file="${GHAS_MAP:-${XDG_CONFIG_HOME:-$HOME/.config}/ghas/map}"
 
 owner_from_remote() {
@@ -76,6 +77,7 @@ EOF
 case "${1:-}" in
   "") usage; exit 2 ;;
   -h|--help) usage; exit 0 ;;
+  --version) echo "ghas $VERSION"; exit 0 ;;
   shell-init) shift; shell_init "$@" ;;
 esac
 
