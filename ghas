@@ -7,25 +7,47 @@ set -euo pipefail
 map_file="${GHAS_MAP:-${XDG_CONFIG_HOME:-$HOME/.config}/ghas/map}"
 
 owner_from_remote() {
-  local url
+  local url auth rest host owner
   url=$(git remote get-url "${GHAS_REMOTE:-origin}" 2>/dev/null) || return 1
-  # https://github.com/owner/repo(.git) or git@github.com:owner/repo(.git)
-  url=${url#*github.com[:/]}
-  [[ "$url" == */* ]] || return 1
-  printf '%s\n' "${url%%/*}"
+  case "$url" in
+    *://*)
+      # scheme://[user@]host[:port]/owner/repo(.git)
+      auth=${url#*://}; auth=${auth%%/*}
+      rest=${url#*://}; rest=${rest#*/}
+      host=${auth##*@}; host=${host%%:*}
+      ;;
+    *:*/*)
+      # scp-like [user@]host:owner/repo(.git); git requires no '/' before the ':'
+      auth=${url%%:*}
+      [[ "$auth" == */* ]] && return 1
+      rest=${url#*:}
+      host=${auth##*@}
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+  [[ "$rest" == */* && -n "$host" ]] || return 1
+  owner=${rest%%/*}
+  printf '%s %s\n' "$host" "$owner"
 }
 
 pick_account() {
-  local owner="$1" line key val
-  # 1. explicit mapping: "<owner-or-org> <account>" per line, # comments allowed
+  local host="$1" owner="$2" key val
+  # 1. explicit mapping: "<owner> <account>" matches any host, "<host>/<owner> <account>" only that
+  #    host; the host-qualified line wins over a bare one regardless of order
   if [[ -f "$map_file" ]]; then
+    while read -r key val _; do
+      [[ -z "$key" || "$key" == \#* ]] && continue
+      if [[ "$key" == "$host/$owner" ]]; then printf '%s\n' "$val"; return 0; fi
+    done < "$map_file"
     while read -r key val _; do
       [[ -z "$key" || "$key" == \#* ]] && continue
       if [[ "$key" == "$owner" ]]; then printf '%s\n' "$val"; return 0; fi
     done < "$map_file"
   fi
-  # 2. a logged-in gh account with the same name as the owner
-  if gh auth token -h github.com -u "$owner" >/dev/null 2>&1; then
+  # 2. a logged-in gh account with the same name as the owner, on that host
+  if gh auth token -h "$host" -u "$owner" >/dev/null 2>&1; then
     printf '%s\n' "$owner"; return 0
   fi
   return 1
@@ -39,19 +61,21 @@ case "${1:-}" in
   -h|--help) usage; exit 0 ;;
 esac
 
-owner=$(owner_from_remote) || { echo "ghas: no GitHub remote here; running as-is" >&2; [[ "$1" == --which ]] && exit 1; exec "$@"; }
-if ! account=$(pick_account "$owner"); then
-  echo "ghas: no account for '$owner' (log in with gh auth login, or add '$owner <account>' to $map_file); running as-is" >&2
+remote=$(owner_from_remote) || { echo "ghas: no GitHub remote here; running as-is" >&2; [[ "$1" == --which ]] && exit 1; exec "$@"; }
+host=${remote%% *}
+owner=${remote#* }
+if ! account=$(pick_account "$host" "$owner"); then
+  echo "ghas: no account for '$owner' on $host (log in with 'gh auth login -h $host' or add '$owner <account>' to $map_file); running as-is" >&2
   [[ "$1" == --which ]] && exit 1
   exec "$@"
 fi
 
 if [[ "$1" == --which ]]; then printf '%s\n' "$account"; exit 0; fi
 
-token=$(gh auth token -h github.com -u "$account") || { echo "ghas: gh has no token for $account" >&2; exit 1; }
+token=$(gh auth token -h "$host" -u "$account") || { echo "ghas: gh has no token for $account on $host" >&2; exit 1; }
 export GH_TOKEN="$token"
-# make git use gh's credential helper (which reads GH_TOKEN) for github.com, for this command only
+# make git use gh's credential helper (which reads GH_TOKEN) for this host, for this command only
 export GIT_CONFIG_COUNT=2
-export GIT_CONFIG_KEY_0="credential.https://github.com.helper" GIT_CONFIG_VALUE_0=""
-export GIT_CONFIG_KEY_1="credential.https://github.com.helper" GIT_CONFIG_VALUE_1="!gh auth git-credential"
+export GIT_CONFIG_KEY_0="credential.https://$host.helper" GIT_CONFIG_VALUE_0=""
+export GIT_CONFIG_KEY_1="credential.https://$host.helper" GIT_CONFIG_VALUE_1="!gh auth git-credential"
 exec "$@"
