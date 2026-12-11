@@ -70,9 +70,8 @@ if ! account=$(pick_account "$host" "$owner"); then
   exec "$@"
 fi
 
+token=$(gh auth token -h "$host" -u "$account") || { echo "ghas: no gh token for $account on $host; running as-is" >&2; [[ "$1" == --which ]] && exit 1; exec "$@"; }
 if [[ "$1" == --which ]]; then printf '%s\n' "$account"; exit 0; fi
-
-token=$(gh auth token -h "$host" -u "$account") || { echo "ghas: gh has no token for $account on $host" >&2; exit 1; }
 export GH_TOKEN="$token"
 # make git use gh's credential helper (which reads GH_TOKEN) for this host, for this command only
 export GIT_CONFIG_COUNT=2

@@ -43,3 +43,12 @@ check "github cred key" "$(cd "$tmp/r" && "$here/ghas" sh -c 'echo $GIT_CONFIG_K
 # unknown owner on a ghe host runs the command as-is
 repo https://ghe.example.com/nobody/thing.git
 check "ghe unknown owner runs as-is" "$(cd "$tmp/r" && "$here/ghas" echo ran 2>/dev/null)" ran
+
+# a map account with no gh token on that host: warn and run as-is; --which fails
+repo https://gitlab.com/dave/x.git
+echo "dave dave" > "$tmp/map"
+check "no token runs as-is" "$(cd "$tmp/r" && "$here/ghas" echo ran 2>/dev/null)" ran
+rc=0; (cd "$tmp/r" && "$here/ghas" echo ran >/dev/null 2>&1) || rc=$?
+check "no token exit code" "$rc" 0
+check "no token --which fails" "$(cd "$tmp/r" && "$here/ghas" --which 2>/dev/null || echo none)" none
+rm -f "$tmp/map"
