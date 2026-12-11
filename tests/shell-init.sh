@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2154
 # shell-init: eval "$(ghas shell-init)" wraps git and gh so they route through ghas.
 repo https://github.com/alice/thing.git
 init=$(cd "$tmp/r" && "$here/ghas" shell-init bash)

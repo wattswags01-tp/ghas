@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared test helpers. Sourced by test.sh before each tests/*.sh file.
 # Gives: $here (repo root), $tmp (fresh dir), fake gh on PATH (accounts alice, bob),
 #        GHAS_MAP=$tmp/map, check <name> <got> <want>, repo <remote-url> (fresh repo at $tmp/r).
