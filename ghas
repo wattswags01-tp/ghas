@@ -16,7 +16,7 @@ owner_from_remote() {
 }
 
 pick_account() {
-  local owner="$1" line key val
+  local owner="$1" key val
   # 1. explicit mapping: "<owner-or-org> <account>" per line, # comments allowed
   if [[ -f "$map_file" ]]; then
     while read -r key val _; do
