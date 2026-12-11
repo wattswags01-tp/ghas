@@ -4,6 +4,7 @@
 #        ghas --which           print the account ghas would use
 set -euo pipefail
 
+VERSION=0.2.0
 map_file="${GHAS_MAP:-${XDG_CONFIG_HOME:-$HOME/.config}/ghas/map}"
 
 owner_from_remote() {
@@ -55,10 +56,51 @@ pick_account() {
 
 usage() { sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; }
 
+shell_init() {
+  local shell=${1:-${SHELL:-bash}} self=$0 selfq
+  shell=${shell##*/}
+  if [[ $# -gt 0 ]]; then
+    [[ $shell == bash || $shell == zsh ]] || { echo "ghas: shell-init: want bash or zsh, got '$1'" >&2; exit 2; }
+  else
+    [[ $shell == bash || $shell == zsh ]] || shell=bash
+  fi
+  # resolve $0 to an absolute path so the printed functions never depend on PATH
+  case $self in
+    /*) ;;
+    */*) self=$(cd "$(dirname "$self")" && pwd)/$(basename "$self") ;;
+    *) self=$(command -v -- "$self" 2>/dev/null || true)
+       [[ -n $self ]] || self=$0
+       [[ $self == /* ]] || self=$(cd "$(dirname "$self")" 2>/dev/null && pwd)/$(basename "$self") ;;
+  esac
+  selfq=$(printf '%q' "$self")
+  cat <<EOF
+# ghas shell-init: eval "\$(ghas shell-init)" to route git push/pull/fetch/ls-remote and gh through ghas
+git() {
+  local a= hasval=
+  for a in "\$@"; do
+    if [[ -n \$hasval ]]; then hasval=; continue; fi
+    case \$a in
+      -C|-c|--git-dir|--work-tree|--namespace) hasval=1 ;;
+      -*) ;;
+      *) break ;;
+    esac
+  done
+  case \$a in
+    push|pull|fetch|ls-remote) command $selfq git "\$@" ;;
+    *) command git "\$@" ;;
+  esac
+}
+gh() { command $selfq gh "\$@"; }
+EOF
+  exit 0
+}
+
 # Subcommands: one case line each, calling a function defined above. Anything else is a command to run.
 case "${1:-}" in
   "") usage; exit 2 ;;
   -h|--help) usage; exit 0 ;;
+  --version) echo "ghas $VERSION"; exit 0 ;;
+  shell-init) shift; shell_init "$@" ;;
 esac
 
 remote=$(owner_from_remote) || { echo "ghas: no GitHub remote here; running as-is" >&2; [[ "$1" == --which ]] && exit 1; exec "$@"; }

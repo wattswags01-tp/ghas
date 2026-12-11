@@ -32,7 +32,19 @@ GitHub Enterprise and other `gh` hosts work too: the host is read from the remot
 
 In the map file, prefix a key with the host to scope it to that host: `ghe.example.com/acme-corp my-work-account` applies only there, while a bare `acme-corp my-work-account` applies on every host. The host-qualified line wins over a bare one for the same owner.
 
+## Shell integration
+
+`eval "$(ghas shell-init)"` in your shell rc wraps `git` and `gh` so they route through ghas automatically — `git push`, `git pull`, `git fetch` and `git ls-remote` go through ghas, every other git subcommand calls git directly with no overhead, and all `gh` calls go through ghas. Works in bash and zsh (`ghas shell-init zsh`); use `command git` / `command gh` to bypass.
+
 ## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/wattswags01-tp/ghas/main/install.sh | sh
+```
+
+Installs `ghas` to `~/.local/bin` (set `GHAS_BIN_DIR` to change the directory). Make sure that directory is on your `PATH`.
+
+Manual install:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/wattswags01-tp/ghas/main/ghas -o ~/.local/bin/ghas
