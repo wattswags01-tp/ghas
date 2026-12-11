@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# ghas: run a command as the GitHub account that owns this repo, without changing gh's active account.
+# Usage: ghas <command...>      e.g. ghas git push, ghas gh pr create
+#        ghas --which           print the account ghas would use
+set -euo pipefail
+
+map_file="${GHAS_MAP:-${XDG_CONFIG_HOME:-$HOME/.config}/ghas/map}"
+
+owner_from_remote() {
+  local url
+  url=$(git remote get-url "${GHAS_REMOTE:-origin}" 2>/dev/null) || return 1
+  # https://github.com/owner/repo(.git) or git@github.com:owner/repo(.git)
+  url=${url#*github.com[:/]}
+  [[ "$url" == */* ]] || return 1
+  printf '%s\n' "${url%%/*}"
+}
+
+pick_account() {
+  local owner="$1" line key val
+  # 1. explicit mapping: "<owner-or-org> <account>" per line, # comments allowed
+  if [[ -f "$map_file" ]]; then
+    while read -r key val _; do
+      [[ -z "$key" || "$key" == \#* ]] && continue
+      if [[ "$key" == "$owner" ]]; then printf '%s\n' "$val"; return 0; fi
+    done < "$map_file"
+  fi
+  # 2. a logged-in gh account with the same name as the owner
+  if gh auth token -h github.com -u "$owner" >/dev/null 2>&1; then
+    printf '%s\n' "$owner"; return 0
+  fi
+  return 1
+}
+
+if [[ $# -eq 0 ]]; then
+  sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; exit 2
+fi
+
+owner=$(owner_from_remote) || { echo "ghas: no GitHub remote here; running as-is" >&2; [[ "$1" == --which ]] && exit 1; exec "$@"; }
+if ! account=$(pick_account "$owner"); then
+  echo "ghas: no account for '$owner' (log in with gh auth login, or add '$owner <account>' to $map_file); running as-is" >&2
+  [[ "$1" == --which ]] && exit 1
+  exec "$@"
+fi
+
+if [[ "$1" == --which ]]; then printf '%s\n' "$account"; exit 0; fi
+
+token=$(gh auth token -h github.com -u "$account") || { echo "ghas: gh has no token for $account" >&2; exit 1; }
+export GH_TOKEN="$token"
+# make git use gh's credential helper (which reads GH_TOKEN) for github.com, for this command only
+export GIT_CONFIG_COUNT=2
+export GIT_CONFIG_KEY_0="credential.https://github.com.helper" GIT_CONFIG_VALUE_0=""
+export GIT_CONFIG_KEY_1="credential.https://github.com.helper" GIT_CONFIG_VALUE_1="!gh auth git-credential"
+exec "$@"
