@@ -11,6 +11,7 @@ if [[ "$1 $2" == "auth token" ]]; then
   case "$last" in alice) echo tok-alice;; bob) echo tok-bob;; *) exit 1;; esac
   exit 0
 fi
+if [[ "$1" == "env-token" ]]; then echo "${GH_TOKEN:-}"; exit 0; fi
 exit 1
 EOF
 chmod +x "$tmp/bin/gh"

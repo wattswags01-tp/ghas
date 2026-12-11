@@ -26,6 +26,10 @@ gh auth status                # active account is unchanged
 
 It sets `GH_TOKEN` from `gh auth token -u <account>` and points git's github.com credential helper at `gh` for that one command. Nothing is written to your git or gh config.
 
+## Shell integration
+
+`eval "$(ghas shell-init)"` in your shell rc wraps `git` and `gh` so they route through ghas automatically — `git push`, `git pull`, `git fetch` and `git ls-remote` go through ghas, every other git subcommand calls git directly with no overhead, and all `gh` calls go through ghas. Works in bash and zsh (`ghas shell-init zsh`); use `command git` / `command gh` to bypass.
+
 ## Install
 
 ```sh
