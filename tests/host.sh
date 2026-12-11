@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2154
 # Non-github.com hosts (GitHub Enterprise etc): host+owner from the remote,
 # host-qualified map keys, -h on gh calls, host-scoped credential key.
 repo https://ghe.example.com/carol/thing.git

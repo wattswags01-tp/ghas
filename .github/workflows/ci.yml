@@ -16,5 +16,5 @@ jobs:
       - uses: actions/checkout@v4
       - run: ./test.sh
       - name: shellcheck
-        if: runner.os == 'Linux'
+        if: always() && runner.os == 'Linux'
         run: shellcheck ghas test.sh tests/*.sh
